@@ -24,8 +24,8 @@ typedef struct {
 } Snake;
 
 WINDOW *win;
-int screen_width  = 40;
-int screen_height = 30;
+int screen_width  = 30;
+int screen_height = 20;
 
 vec2 berry;
 
