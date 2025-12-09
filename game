@@ -1,5 +1,5 @@
 // gcc snake.c -o snake -lncurses (to run this in ubuntu wsl instead of powershell in vs code)
-// ./snake -d 30x20
+// ./snake -d 30x20 (post both this line in wsl shell of vscode)
 
 #include <stdlib.h>
 #include <unistd.h>
@@ -31,10 +31,6 @@ vec2 berry;
 
 Snake s1; // Arrow keys
 Snake s2; // WASD
-
-// ------------------------------------------------------------
-// Utility
-// ------------------------------------------------------------
 
 bool collide(vec2 a, vec2 b) {
     return a.x == b.x && a.y == b.y;
@@ -114,11 +110,6 @@ void draw() {
 
     refresh();
 }
-
-// ------------------------------------------------------------
-// Score-Based Winner Logic
-// ------------------------------------------------------------
-
 int determine_winner() {
     if (s1.score > s2.score) return 1;
     if (s2.score > s1.score) return 2;
@@ -187,11 +178,6 @@ int show_final_scoreboard() {
         usleep(10000);
     }
 }
-
-// ------------------------------------------------------------
-// Game Setup
-// ------------------------------------------------------------
-
 void init_snake(Snake *s, int x, int y, int dx, int dy, int color) {
     s->head.x = x;
     s->head.y = y;
@@ -229,10 +215,6 @@ void reset_game() {
     init_snake(&s2, screen_width - 4, screen_height - 4, -1, 0, 4);
     berry = spawn_berry();
 }
-
-// ------------------------------------------------------------
-// Input & Game Logic
-// ------------------------------------------------------------
 
 void process_input() {
     int ch = wgetch(win);
@@ -293,10 +275,6 @@ void check_berry() {
         berry = spawn_berry();
     }
 }
-
-// ------------------------------------------------------------
-// Main Loop
-// ------------------------------------------------------------
 
 int main(int argc, char *argv[]) {
 
