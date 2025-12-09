@@ -1,0 +1,332 @@
+// gcc snake.c -o snake -lncurses (to run this in ubuntu wsl instead of powershell in vs code)
+// ./snake -d 30x20
+
+#include <stdlib.h>
+#include <unistd.h>
+#include <curses.h>
+#include <time.h>
+#include <string.h>
+
+#define MAX_SCORE   256
+#define FRAME_TIME  180000
+
+typedef struct {
+    int x, y;
+} vec2;
+
+typedef struct {
+    vec2 head;
+    vec2 dir;
+    vec2 body[MAX_SCORE + 1];
+    int score;
+    bool alive;
+    int color_pair;
+} Snake;
+
+WINDOW *win;
+int screen_width  = 40;
+int screen_height = 30;
+
+vec2 berry;
+
+Snake s1; // Arrow keys
+Snake s2; // WASD
+
+// ------------------------------------------------------------
+// Utility
+// ------------------------------------------------------------
+
+bool collide(vec2 a, vec2 b) {
+    return a.x == b.x && a.y == b.y;
+}
+
+bool collide_body(Snake *s, vec2 p) {
+    for (int i = 0; i < s->score; i++)
+        if (collide(s->body[i], p)) return true;
+    return false;
+}
+
+vec2 spawn_berry() {
+    vec2 b = { 1 + rand() % (screen_width - 2),
+               1 + rand() % (screen_height - 2) };
+
+    while (collide(s1.head, b) || collide(s2.head, b) ||
+           collide_body(&s1, b) || collide_body(&s2, b)) {
+        b.x = 1 + rand() % (screen_width - 2);
+        b.y = 1 + rand() % (screen_height - 2);
+    }
+    return b;
+}
+
+void draw_border(int y, int x, int w, int h) {
+    mvaddch(y, x, ACS_ULCORNER);
+    mvaddch(y, x + w * 2 + 1, ACS_URCORNER);
+
+    for (int i = 1; i < w * 2 + 1; i++)
+        mvaddch(y, x + i, ACS_HLINE);
+
+    for (int i = 1; i < h + 1; i++) {
+        mvaddch(y + i, x, ACS_VLINE);
+        mvaddch(y + i, x + w * 2 + 1, ACS_VLINE);
+    }
+
+    mvaddch(y + h + 1, x, ACS_LLCORNER);
+    mvaddch(y + h + 1, x + w * 2 + 1, ACS_LRCORNER);
+
+    for (int i = 1; i < w * 2 + 1; i++)
+        mvaddch(y + h + 1, x + i, ACS_HLINE);
+}
+
+void draw() {
+    erase();
+
+    attron(COLOR_PAIR(1));
+    mvaddch(berry.y + 1, berry.x * 2 + 1, '@');
+    attroff(COLOR_PAIR(1));
+
+    if (s1.alive) {
+        attron(COLOR_PAIR(s1.color_pair));
+        mvaddch(s1.head.y + 1, s1.head.x * 2 + 1, 'O');
+        for (int i = 0; i < s1.score; i++)
+            mvaddch(s1.body[i].y + 1, s1.body[i].x * 2 + 1, ACS_DIAMOND);
+        attroff(COLOR_PAIR(s1.color_pair));
+    }
+
+    if (s2.alive) {
+        attron(COLOR_PAIR(s2.color_pair));
+        mvaddch(s2.head.y + 1, s2.head.x * 2 + 1, 'O');
+        for (int i = 0; i < s2.score; i++)
+            mvaddch(s2.body[i].y + 1, s2.body[i].x * 2 + 1, ACS_DIAMOND);
+        attroff(COLOR_PAIR(s2.color_pair));
+    }
+
+    attron(COLOR_PAIR(3));
+    draw_border(0, 0, screen_width, screen_height);
+    attroff(COLOR_PAIR(3));
+
+    attron(COLOR_PAIR(2));
+    mvprintw(0, 3, "P1 Score: %d", s1.score);
+    attroff(COLOR_PAIR(2));
+
+    attron(COLOR_PAIR(4));
+    mvprintw(0, screen_width * 2 - 15, "P2 Score: %d", s2.score);
+    attroff(COLOR_PAIR(4));
+
+    refresh();
+}
+
+// ------------------------------------------------------------
+// Score-Based Winner Logic
+// ------------------------------------------------------------
+
+int determine_winner() {
+    if (s1.score > s2.score) return 1;
+    if (s2.score > s1.score) return 2;
+    return 0; // Draw
+}
+
+void show_winner_screen() {
+    erase();
+    int midY = screen_height / 2;
+    int midX = screen_width;
+
+    int result = determine_winner();
+
+    if (result == 1) {
+        attron(COLOR_PAIR(2));
+        mvprintw(midY, midX - 8, "PLAYER 1 WINS!");
+        attroff(COLOR_PAIR(2));
+    }
+    else if (result == 2) {
+        attron(COLOR_PAIR(4));
+        mvprintw(midY, midX - 8, "PLAYER 2 WINS!");
+        attroff(COLOR_PAIR(4));
+    }
+    else {
+        attron(COLOR_PAIR(3));
+        mvprintw(midY, midX - 5, "DRAW GAME");
+        attroff(COLOR_PAIR(3));
+    }
+
+    mvprintw(midY + 2, midX - 15, "Press SPACE to see Final Scoreboard...");
+    refresh();
+
+    int ch;
+    while ((ch = wgetch(win)) != ' ') {
+        usleep(10000);
+    }
+}
+
+int show_final_scoreboard() {
+    erase();
+    int midY = screen_height / 2;
+    int midX = screen_width;
+
+    attron(COLOR_PAIR(3));
+    mvprintw(midY - 2, midX - 7, "FINAL SCOREBOARD");
+    attroff(COLOR_PAIR(3));
+
+    attron(COLOR_PAIR(2));
+    mvprintw(midY, midX - 10, "PLAYER 1 SCORE: %d", s1.score);
+    attroff(COLOR_PAIR(2));
+
+    attron(COLOR_PAIR(4));
+    mvprintw(midY + 1, midX - 10, "PLAYER 2 SCORE: %d", s2.score);
+    attroff(COLOR_PAIR(4));
+
+    mvprintw(midY + 3, midX - 16, "Press R to Replay  |  ESC to Quit");
+    refresh();
+
+    int ch;
+    while (1) {
+        ch = wgetch(win);
+        if (ch == 27)
+            return 0;
+        if (ch == 'r' || ch == 'R')
+            return 1;
+        usleep(10000);
+    }
+}
+
+// ------------------------------------------------------------
+// Game Setup
+// ------------------------------------------------------------
+
+void init_snake(Snake *s, int x, int y, int dx, int dy, int color) {
+    s->head.x = x;
+    s->head.y = y;
+    s->dir.x  = dx;
+    s->dir.y  = dy;
+    s->score  = 0;
+    s->alive  = true;
+    s->color_pair = color;
+}
+
+void init_ncurses() {
+    win = initscr();
+    keypad(win, TRUE);
+    noecho();
+    nodelay(win, TRUE);
+    curs_set(0);
+
+    if (!has_colors()) {
+        endwin();
+        printf("No color support.\n");
+        exit(1);
+    }
+
+    start_color();
+    use_default_colors();
+
+    init_pair(1, COLOR_RED,   -1);
+    init_pair(2, COLOR_GREEN, -1);
+    init_pair(3, COLOR_YELLOW,-1);
+    init_pair(4, COLOR_CYAN,  -1);
+}
+
+void reset_game() {
+    init_snake(&s1, 3, 3, 1, 0, 2);
+    init_snake(&s2, screen_width - 4, screen_height - 4, -1, 0, 4);
+    berry = spawn_berry();
+}
+
+// ------------------------------------------------------------
+// Input & Game Logic
+// ------------------------------------------------------------
+
+void process_input() {
+    int ch = wgetch(win);
+
+    // Player 1 (Arrow Keys)
+    if (ch == KEY_UP    && s1.dir.y != 1)  { s1.dir.x = 0;  s1.dir.y = -1; }
+    if (ch == KEY_DOWN  && s1.dir.y != -1) { s1.dir.x = 0;  s1.dir.y = 1;  }
+    if (ch == KEY_LEFT  && s1.dir.x != 1)  { s1.dir.x = -1; s1.dir.y = 0;  }
+    if (ch == KEY_RIGHT && s1.dir.x != -1) { s1.dir.x = 1;  s1.dir.y = 0;  }
+
+    // Player 2 (WASD)
+    if ((ch == 'w' || ch == 'W') && s2.dir.y != 1)  { s2.dir.x = 0;  s2.dir.y = -1; }
+    if ((ch == 's' || ch == 'S') && s2.dir.y != -1) { s2.dir.x = 0;  s2.dir.y = 1;  }
+    if ((ch == 'a' || ch == 'A') && s2.dir.x != 1)  { s2.dir.x = -1; s2.dir.y = 0;  }
+    if ((ch == 'd' || ch == 'D') && s2.dir.x != -1) { s2.dir.x = 1;  s2.dir.y = 0;  }
+
+    if (ch == 27) {
+        endwin();
+        exit(0);
+    }
+}
+
+void update_snake(Snake *s) {
+    if (!s->alive) return;
+
+    for (int i = s->score; i > 0; i--)
+        s->body[i] = s->body[i - 1];
+    s->body[0] = s->head;
+
+    s->head.x += s->dir.x;
+    s->head.y += s->dir.y;
+
+    if (s->head.x < 0 || s->head.y < 0 ||
+        s->head.x >= screen_width || s->head.y >= screen_height)
+        s->alive = false;
+
+    if (collide_body(s, s->head))
+        s->alive = false;
+}
+
+void check_cross_collision() {
+    if (collide(s1.head, s2.head)) {
+        s1.alive = false;
+        s2.alive = false;
+        return;
+    }
+    if (collide_body(&s1, s2.head)) s2.alive = false;
+    if (collide_body(&s2, s1.head)) s1.alive = false;
+}
+
+void check_berry() {
+    if (s1.alive && collide(s1.head, berry)) {
+        if (s1.score < MAX_SCORE) s1.score++;
+        berry = spawn_berry();
+    }
+    if (s2.alive && collide(s2.head, berry)) {
+        if (s2.score < MAX_SCORE) s2.score++;
+        berry = spawn_berry();
+    }
+}
+
+// ------------------------------------------------------------
+// Main Loop
+// ------------------------------------------------------------
+
+int main(int argc, char *argv[]) {
+
+    if (argc == 3 && !strcmp(argv[1], "-d"))
+        sscanf(argv[2], "%dx%d", &screen_width, &screen_height);
+
+    srand(time(NULL));
+    init_ncurses();
+    reset_game();
+
+    while (1) {
+        while (s1.alive && s2.alive) {
+            process_input();
+            update_snake(&s1);
+            update_snake(&s2);
+            check_cross_collision();
+            check_berry();
+            draw();
+            usleep(FRAME_TIME);
+        }
+
+        show_winner_screen();
+        int replay = show_final_scoreboard();
+        if (!replay)
+            break;
+
+        reset_game();
+    }
+
+    endwin();
+    return 0;
+}
+
